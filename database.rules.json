@@ -1,0 +1,20 @@
+{
+  "rules": {
+    "vault_notes": {
+      ".read": "auth != null",
+      "$noteId": {
+        ".write": "auth != null && (!data.exists() || auth.token.email == 'YOUR_DEVELOPER_EMAIL@gmail.com')"
+      }
+    },
+    "resource_requests": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "reported_items": {
+      ".read": "auth != null && auth.token.email == 'YOUR_DEVELOPER_EMAIL@gmail.com'",
+      "$reportId": {
+        ".write": "auth != null && (!data.exists() || auth.token.email == 'YOUR_DEVELOPER_EMAIL@gmail.com')"
+      }
+    }
+  }
+}

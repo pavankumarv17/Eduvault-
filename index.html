@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EduVault — Campus Study & Document Hub</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Global Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- One-Tap QR Install Modal (triggered when opened with ?install=1) -->
+  <div id="qr-install-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 text-center space-y-4 animate-fade-in">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+        </svg>
+      </div>
+      <div>
+        <h3 class="text-lg font-extrabold text-slate-900">Install EduVault App</h3>
+        <p id="qr-install-desc" class="text-xs text-slate-500 mt-1">Tap below to add EduVault to your home screen for full-screen access.</p>
+      </div>
+      <button id="btn-qr-install-now" type="button" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition">
+        Install Now
+      </button>
+      <button id="btn-qr-install-later" type="button" class="w-full py-2 text-xs font-semibold text-slate-400 hover:text-slate-600">
+        Continue in Browser
+      </button>
+    </div>
+  </div>
+
+  <!-- AUTHENTICATION GATE -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-slate-100">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200/80 p-6 sm:p-8 animate-fade-in">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">EduVault</h1>
+          <p class="text-xs font-medium text-slate-500">Campus Document &amp; Request Hub</p>
+        </div>
+      </div>
+
+      <!-- Auth Config Warning (shown only if apiKey is not yet pasted) -->
+      <div id="auth-config-warning" class="hidden mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+        <p class="font-bold">Firebase Web API Key Needed for Real Google Login</p>
+        <p>Paste your <code class="font-mono bg-amber-100 px-1 rounded">apiKey</code> and <code class="font-mono bg-amber-100 px-1 rounded">appId</code> from Firebase Project Settings into <code class="font-mono bg-amber-100 px-1 rounded">FIREBASE_AUTH_CONFIG</code> in <code class="font-mono bg-amber-100 px-1 rounded">index.html</code> so Google Sign-In fetches your real account.</p>
+      </div>
+
+      <h2 class="text-lg font-bold text-slate-800 mb-1">Verify Student Identity</h2>
+      <p class="text-sm text-slate-500 mb-5">Sign in with your Google account or campus email to request &amp; share study resources.</p>
+
+      <div id="gis-signin-container" class="w-full flex justify-center mb-2.5 min-h-[44px]"></div>
+      <button id="btn-google-signin" type="button" class="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:scale-[0.99] transition font-semibold text-sm text-slate-700 shadow-sm mb-4">
+        <svg class="w-5 h-5" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.58-5.17 3.58-8.97z"/>
+          <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96h-3.98v3.14C3.515 21.3 7.565 24 12.255 24z"/>
+          <path fill="#FBBC05" d="M5.535 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62h-3.98a11.98 11.98 0 000 10.76l3.98-3.14z"/>
+          <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0 7.565 0 3.515 2.7 1.555 6.62l3.98 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+        </svg>
+        Continue with Google Account
+      </button>
+
+      <div class="relative flex py-2 items-center mb-4">
+        <div class="flex-grow border-t border-slate-200"></div>
+        <span class="flex-shrink mx-3 text-xs font-semibold uppercase tracking-wider text-slate-400">or email &amp; password</span>
+        <div class="flex-grow border-t border-slate-200"></div>
+      </div>
+
+      <form id="email-login-form" class="space-y-3">
+        <div>
+          <label for="login-email" class="block text-xs font-semibold text-slate-600 mb-1">Student Email</label>
+          <input id="login-email" type="email" required placeholder="student@campus.edu" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+        </div>
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input id="login-password" type="password" minlength="6" required placeholder="Minimum 6 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button id="btn-email-signin" type="submit" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition">
+            Sign In
+          </button>
+          <button id="btn-email-signup" type="button" class="py-2.5 rounded-xl border border-indigo-600 text-indigo-700 hover:bg-indigo-50 font-semibold text-sm transition">
+            Create Account
+          </button>
+        </div>
+      </form>
+
+      <button id="btn-install-auth" type="button" class="hidden mt-4 w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" /></svg>
+        Install EduVault App
+      </button>
+
+      <p class="mt-5 text-[11px] text-center text-slate-400">
+        Your bookmarks &amp; offline notes stay stored on your device.
+      </p>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="hidden flex-1 flex flex-col pb-20 sm:pb-8">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+        <div id="brand-logo-trigger" class="flex items-center gap-2.5 min-w-0 cursor-pointer select-none">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-extrabold text-slate-900 truncate">EduVault</h1>
+            <p id="header-user-badge" class="text-[11px] text-slate-500 truncate"></p>
+          </div>
+        </div>
+
+        <!-- Desktop Nav (Developer tab hidden for regular students) -->
+        <nav class="hidden sm:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <button data-tab="vault" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Dashboard</button>
+          <button data-tab="request" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Request</button>
+          <button data-tab="upload" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Upload</button>
+          <button data-tab="saved" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">My Phone</button>
+          <button id="desktop-dev-tab" data-tab="dev" class="nav-tab hidden px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Developer</button>
+        </nav>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-install-app" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition">
+            Install
+          </button>
+          <button id="btn-sync-db" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition">
+            Sync
+          </button>
+          <button id="btn-logout" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">
+            Sign Out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="max-w-5xl w-full mx-auto px-4 pt-5 flex-1">
+
+      <!-- TAB 1: MAIN DASHBOARD (REQUESTS + SHARED RESOURCES) -->
+      <section id="tab-vault" class="tab-panel space-y-5 animate-fade-in">
+        <!-- Stats Banner -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Open Requests</p>
+            <p id="stat-requests" class="text-xl sm:text-2xl font-extrabold text-amber-600 mt-0.5">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Shared Files</p>
+            <p id="stat-published" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Saved Offline</p>
+            <p id="stat-offline" class="text-xl sm:text-2xl font-extrabold text-indigo-600 mt-0.5">0</p>
+          </div>
+        </div>
+
+        <!-- LIVE CAMPUS RESOURCE REQUESTS BOARD -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200/80 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Campus Resource Requests</h2>
+              <p class="text-xs text-slate-500">Students can request missing notes or papers, and anyone can upload them directly.</p>
+            </div>
+            <button id="btn-quick-request" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shrink-0 transition">
+              + Request
+            </button>
+          </div>
+          <div id="requests-dashboard" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Search & Filters for Shared Resources -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <div class="relative flex-1">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input id="search-input" type="search" placeholder="Search notes, subject code (e.g. CS301), or topic..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <select id="dept-filter" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="ALL">All Departments</option>
+              <option value="CSE">Computer Science (CSE)</option>
+              <option value="ECE">Electronics (ECE)</option>
+              <option value="MECH">Mechanical (MECH)</option>
+              <option value="MATH">Mathematics &amp; Core</option>
+            </select>
+          </div>
+
+          <div id="type-chips" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <button data-type="ALL" class="type-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition">All Resources</button>
+            <button data-type="Notes" class="type-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition">Lecture Notes</button>
+            <button data-type="Lab Manual" class="type-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition">Lab Manuals</button>
+            <button data-type="Question Paper" class="type-chip px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition">Question Papers</button>
+            <button data-type="Source Code" class="type-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition">Source / Docs</button>
+          </div>
+        </div>
+
+        <!-- Shared Notes Grid -->
+        <div id="vault-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- TAB 2: REQUEST A RESOURCE -->
+      <section id="tab-request" class="tab-panel hidden space-y-5 animate-fade-in">
+        <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm">
+          <div class="mb-4">
+            <h2 class="text-lg font-bold text-slate-900">Request a Study Resource</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Post what notes, lab manual, or question paper you need—your request appears immediately on the main campus dashboard.</p>
+          </div>
+
+          <form id="request-form" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="req-title" class="block text-xs font-semibold text-slate-700 mb-1">What do you need? *</label>
+                <input id="req-title" type="text" required placeholder="e.g., Unit 4 Graph Algorithms Notes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="req-code" class="block text-xs font-semibold text-slate-700 mb-1">Subject Code *</label>
+                <input id="req-code" type="text" required placeholder="e.g., CS301" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label for="req-dept" class="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+                <select id="req-dept" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="CSE">CSE</option>
+                  <option value="ECE">ECE</option>
+                  <option value="MECH">MECH</option>
+                  <option value="MATH">MATH</option>
+                </select>
+              </div>
+              <div>
+                <label for="req-sem" class="block text-xs font-semibold text-slate-700 mb-1">Semester</label>
+                <select id="req-sem" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Sem 1">Sem 1</option>
+                  <option value="Sem 2">Sem 2</option>
+                  <option value="Sem 3">Sem 3</option>
+                  <option value="Sem 4">Sem 4</option>
+                  <option value="Sem 5">Sem 5</option>
+                  <option value="Sem 6">Sem 6</option>
+                  <option value="Sem 7">Sem 7</option>
+                  <option value="Sem 8">Sem 8</option>
+                </select>
+              </div>
+              <div>
+                <label for="req-type" class="block text-xs font-semibold text-slate-700 mb-1">Resource Type</label>
+                <select id="req-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Notes">Notes</option>
+                  <option value="Lab Manual">Lab Manual</option>
+                  <option value="Question Paper">Question Paper</option>
+                  <option value="Source Code">Source Code</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="req-details" class="block text-xs font-semibold text-slate-700 mb-1">Extra Details (Optional)</label>
+              <textarea id="req-details" rows="3" placeholder="Mention professor name, module number, or exam year..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm shadow-md shadow-amber-200 transition">
+              Post Request to Dashboard
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 3: UPLOAD / SHARE RESOURCE DIRECTLY -->
+      <section id="tab-upload" class="tab-panel hidden space-y-5 animate-fade-in">
+        <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm">
+          <div class="flex items-start justify-between gap-4 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Upload &amp; Share Resource</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Uploads publish directly to the campus dashboard. Students can report any abnormal or sensitive content.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold shrink-0">Direct Publish</span>
+          </div>
+
+          <div id="fulfilling-banner" class="hidden mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-900">
+            <span>Fulfilling request: <strong id="fulfilling-title"></strong></span>
+            <button id="btn-clear-fulfill" type="button" class="text-amber-700 font-bold hover:underline">Clear</button>
+          </div>
+
+          <form id="submit-note-form" class="space-y-4">
+            <input id="fulfill-request-id" type="hidden" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="sub-title" class="block text-xs font-semibold text-slate-700 mb-1">Document Title *</label>
+                <input id="sub-title" type="text" required placeholder="e.g., Unit 3 — Trees &amp; Graphs Notes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="sub-code" class="block text-xs font-semibold text-slate-700 mb-1">Subject Code *</label>
+                <input id="sub-code" type="text" required placeholder="e.g., CS301" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label for="sub-dept" class="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+                <select id="sub-dept" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="CSE">CSE</option>
+                  <option value="ECE">ECE</option>
+                  <option value="MECH">MECH</option>
+                  <option value="MATH">MATH</option>
+                </select>
+              </div>
+              <div>
+                <label for="sub-sem" class="block text-xs font-semibold text-slate-700 mb-1">Semester</label>
+                <select id="sub-sem" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Sem 1">Sem 1</option>
+                  <option value="Sem 2">Sem 2</option>
+                  <option value="Sem 3">Sem 3</option>
+                  <option value="Sem 4">Sem 4</option>
+                  <option value="Sem 5">Sem 5</option>
+                  <option value="Sem 6">Sem 6</option>
+                  <option value="Sem 7">Sem 7</option>
+                  <option value="Sem 8">Sem 8</option>
+                </select>
+              </div>
+              <div>
+                <label for="sub-type" class="block text-xs font-semibold text-slate-700 mb-1">Resource Type</label>
+                <select id="sub-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Notes">Notes</option>
+                  <option value="Lab Manual">Lab Manual</option>
+                  <option value="Question Paper">Question Paper</option>
+                  <option value="Source Code">Source Code</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="sub-content" class="block text-xs font-semibold text-slate-700 mb-1">Notes / Summary / Source Text (Optional)</label>
+              <textarea id="sub-content" rows="4" placeholder="Optional: add key formulas, notes, or a short summary..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            </div>
+
+            <div>
+              <label for="sub-file" class="block text-xs font-semibold text-slate-700 mb-1">Attach File from Phone / Device *</label>
+              <input id="sub-file" type="file" required class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+              <p id="sub-file-info" class="text-[11px] text-slate-400 mt-1">Required: PDF, DOCX, TXT, code files, or images (under 10 MB).</p>
+            </div>
+
+            <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition">
+              Publish to Campus Vault
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 4: MY PHONE STORAGE -->
+      <section id="tab-saved" class="tab-panel hidden space-y-5 animate-fade-in">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Device Storage &amp; Bookmarks</h2>
+            <p id="storage-summary" class="text-xs sm:text-sm text-slate-500 mt-0.5">Checking local storage...</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-export-backup" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+              Export Backup (.json)
+            </button>
+            <label class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer">
+              Restore Backup
+              <input id="input-import-backup" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div id="saved-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- TAB 5: DEVELOPER MODERATION CONSOLE (Strict developer-email-only) -->
+      <section id="tab-dev" class="tab-panel hidden space-y-5 animate-fade-in">
+        <div id="dev-workspace" class="hidden space-y-5">
+          <div class="bg-slate-900 text-white rounded-2xl p-5 flex items-center justify-between gap-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold">Developer Moderation Panel</h2>
+              <p class="text-xs text-slate-300">Verify user-reported abnormal or sensitive content and take action.</p>
+            </div>
+          </div>
+
+          <!-- Reported Content Queue -->
+          <div class="bg-white rounded-2xl p-5 border border-rose-200 shadow-sm">
+            <h3 class="text-sm font-bold text-rose-900 mb-3">Reported Content for Verification</h3>
+            <div id="dev-reports-list" class="space-y-3"></div>
+          </div>
+
+          <!-- Manage Published Records -->
+          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">All Published Vault Items</h3>
+            <div id="dev-published-list" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Mobile Bottom Navigation (4 tabs for students; 5th tab only appears for developers) -->
+    <nav id="mobile-nav" class="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 h-16 px-1">
+      <button data-tab="vault" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+        Home
+      </button>
+      <button data-tab="request" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+        Request
+      </button>
+      <button data-tab="upload" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+        Upload
+      </button>
+      <button data-tab="saved" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></svg>
+        Saved
+      </button>
+      <button id="mobile-dev-tab" data-tab="dev" class="mobile-tab hidden flex-col items-center justify-center gap-0.5 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+        Dev
+      </button>
+    </nav>
+  </div>
+
+  <!-- DOCUMENT VIEWER MODAL -->
+  <div id="viewer-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl max-h-[88vh] flex flex-col shadow-2xl animate-fade-in">
+      <div class="p-5 border-b border-slate-200 flex items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span id="modal-code" class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold"></span>
+            <span id="modal-type" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold"></span>
+          </div>
+          <h3 id="modal-title" class="text-lg font-extrabold text-slate-900"></h3>
+          <p id="modal-meta" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="btn-close-viewer" type="button" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 font-bold text-sm">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1 space-y-4">
+        <div id="modal-content" class="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap bg-slate-50 p-4 rounded-2xl border border-slate-200/80"></div>
+        <div id="modal-attachment-box" class="hidden p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-bold text-emerald-900">Attached File</p>
+            <p id="modal-attachment-name" class="text-xs text-emerald-700"></p>
+          </div>
+          <button id="btn-download-attachment" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition">Download</button>
+        </div>
+      </div>
+      <div class="p-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-modal-report" type="button" class="px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition">Report Content</button>
+        <div class="flex items-center gap-2">
+          <button id="btn-modal-offline" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"></button>
+          <button id="btn-modal-copy" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition">Copy Text</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REPORT CONTENT MODAL -->
+  <div id="report-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl animate-fade-in">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-slate-900">Report Abnormal / Sensitive Content</h3>
+        <button id="btn-close-report" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <p id="report-target-title" class="text-xs font-semibold text-slate-600 mb-3"></p>
+      <form id="report-form" class="space-y-3">
+        <input id="report-item-id" type="hidden" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Reason *</label>
+          <select id="report-reason" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="Sensitive or Inappropriate Content">Sensitive or Inappropriate Content</option>
+            <option value="Spam or Irrelevant File">Spam or Irrelevant File</option>
+            <option value="Wrong Subject / Misleading Notes">Wrong Subject / Misleading Notes</option>
+            <option value="Corrupted or Unsafe Attachment">Corrupted or Unsafe Attachment</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Details for Developer</label>
+          <textarea id="report-notes" rows="3" placeholder="Briefly describe what is wrong..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-report" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">Submit Report</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DEVELOPER EDIT MODAL -->
+  <div id="dev-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl animate-fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Developer Edit Record</h3>
+        <button id="btn-close-dev-edit" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form id="dev-edit-form" class="space-y-3">
+        <input id="edit-id" type="hidden" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Title</label>
+          <input id="edit-title" type="text" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Code</label>
+            <input id="edit-code" type="text" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Type</label>
+            <select id="edit-type" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Notes">Notes</option>
+              <option value="Lab Manual">Lab Manual</option>
+              <option value="Question Paper">Question Paper</option>
+              <option value="Source Code">Source Code</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Content</label>
+          <textarea id="edit-content" rows="5" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-dev-edit" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Save Developer Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. FIREBASE DATABASE & AUTH CONFIG
+      // =========================================================================
+      const RTDB_BASE_URL = 'https://eduvault-db09e-default-rtdb.asia-southeast1.firebasedatabase.app';
+      const GOOGLE_WEB_CLIENT_ID = '807767945635-r6qb0ngqv5cun2ghpba5dn9mu01hraff.apps.googleusercontent.com';
+
+      const FIREBASE_AUTH_CONFIG = {
+        apiKey: 'AIzaSyAO_dx0kn8OiFUgFD2HOG91BamfUIxzAiQ',
+        authDomain: 'eduvault-db09e.firebaseapp.com',
+        databaseURL: RTDB_BASE_URL,
+        projectId: 'eduvault-db09e',
+        storageBucket: 'eduvault-db09e.firebasestorage.app',
+        messagingSenderId: '807767945635',
+        appId: '1:807767945635:web:41e4e6018d73cf8e136a16'
+      };
+
+      // 2. DEVELOPER ACCESS CONTROL (Replace with your verified developer Gmail)
+      const DEVELOPER_EMAILS = [
+        // 'your.developer.email@gmail.com'
+      ];
+
+      const hasRealFirebaseAuth =
+        FIREBASE_AUTH_CONFIG.apiKey &&
+        !FIREBASE_AUTH_CONFIG.apiKey.startsWith('PASTE_') &&
+        typeof firebase !== 'undefined';
+
+      let fbAuth = null;
+      if (hasRealFirebaseAuth) {
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(FIREBASE_AUTH_CONFIG);
+          fbAuth = firebase.auth();
+        } catch (err) {
+          fbAuth = null;
+        }
+      } else {
+        document.getElementById('auth-config-warning').classList.remove('hidden');
+      }
+
+      window.addEventListener('error', function (e) {
+        if (!e || !e.message || e.message === 'Script error.') return;
+        showToast('UI error: ' + e.message, 'error');
+      });
+
+      const STORAGE_KEYS = {
+        USER: 'note_vault_user_v2',
+        VAULT: 'note_vault_items_v1',
+        REQUESTS: 'note_vault_requests_v1',
+        REPORTS: 'note_vault_reports_v1',
+        SAVED: 'note_vault_saved_v1'
+      };
+
+      const BUNDLED_VAULT_DATA = [];
+      const DEMO_VAULT_IDS = new Set(['nv-101', 'nv-102', 'nv-103']);
+
+      const BUNDLED_REQUESTS = [];
+      const DEMO_REQ_IDS = new Set(['req-1', 'req-2', 'req-201', 'req-202']);
+
+      // Safe Storage Wrapper
+      const memoryFallback = {};
+      function safeRead(key, defaultValue) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : defaultValue;
+        } catch (err) {
+          return memoryFallback[key] !== undefined ? memoryFallback[key] : defaultValue;
+        }
+      }
+      function safeWrite(key, value) {
+        memoryFallback[key] = value;
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+          return true;
+        } catch (err) {
+          if (key === STORAGE_KEYS.VAULT && Array.isArray(value)) {
+            try {
+              const slim = value.map((v) => ({ ...v, fileDataUrl: v.fileDataUrl && v.fileDataUrl.length < 300000 ? v.fileDataUrl : '' }));
+              localStorage.setItem(key, JSON.stringify(slim));
+              return true;
+            } catch (e2) {}
+          }
+          return false;
+        }
+      }
+
+      // App State
+      let state = {
+        user: safeRead(STORAGE_KEYS.USER, null),
+        vault: safeRead(STORAGE_KEYS.VAULT, null),
+        requests: safeRead(STORAGE_KEYS.REQUESTS, null),
+        reports: safeRead(STORAGE_KEYS.REPORTS, []),
+        savedIds: safeRead(STORAGE_KEYS.SAVED, ['nv-101']),
+        activeTab: 'vault',
+        search: '',
+        dept: 'ALL',
+        type: 'ALL',
+        devVisible: false,
+        devUnlocked: false,
+        activeViewerId: null
+      };
+
+      state.vault = Array.isArray(state.vault) ? state.vault.filter((x) => x && !DEMO_VAULT_IDS.has(x.id)) : [];
+      safeWrite(STORAGE_KEYS.VAULT, state.vault);
+      state.requests = Array.isArray(state.requests) ? state.requests.filter((r) => r && !DEMO_REQ_IDS.has(r.id)) : [];
+      safeWrite(STORAGE_KEYS.REQUESTS, state.requests);
+      state.savedIds = Array.isArray(state.savedIds) ? state.savedIds.filter((id) => !DEMO_VAULT_IDS.has(id)) : [];
+      safeWrite(STORAGE_KEYS.SAVED, state.savedIds);
+
+      function isDeveloperEmail(email) {
+        if (!email) return false;
+        return DEVELOPER_EMAILS.map((e) => e.toLowerCase()).includes(email.toLowerCase());
+      }
+
+      // Realtime Database REST Helpers (passes Firebase ID token when signed in)
+      function setSyncPill() {}
+
+      async function rtdbRequest(path, method, body) {
+        const opts = {
+          method: method || 'GET',
+          headers: { 'Content-Type': 'application/json' }
+        };
+        if (body !== undefined) opts.body = JSON.stringify(body);
+        let authQuery = '';
+        if (fbAuth && fbAuth.currentUser) {
+          try {
+            const token = await fbAuth.currentUser.getIdToken();
+            if (token) authQuery = `?auth=${encodeURIComponent(token)}`;
+          } catch (err) {}
+        }
+        const res = await fetch(`${RTDB_BASE_URL}/${path}.json${authQuery}`, opts);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      }
+
+      async function syncFromRtdb(silent) {
+        setSyncPill('Syncing...', 'neutral');
+        try {
+          const vaultData = await rtdbRequest('vault_notes', 'GET');
+          if (vaultData === null) {
+            for (const item of BUNDLED_VAULT_DATA) {
+              try { await rtdbRequest(`vault_notes/${item.id}`, 'PUT', item); } catch (e) {}
+            }
+            state.vault = BUNDLED_VAULT_DATA.slice();
+          } else if (typeof vaultData === 'object') {
+            state.vault = Object.keys(vaultData).filter((k) => !DEMO_VAULT_IDS.has(k)).map((k) => ({ ...vaultData[k], id: k }));
+          }
+          safeWrite(STORAGE_KEYS.VAULT, state.vault);
+
+          const reqData = await rtdbRequest('resource_requests', 'GET');
+          if (reqData === null) {
+            const reqMap = {};
+            BUNDLED_REQUESTS.forEach((r) => { reqMap[r.id] = r; });
+            await rtdbRequest('resource_requests', 'PUT', reqMap);
+            state.requests = BUNDLED_REQUESTS.slice();
+          } else if (typeof reqData === 'object') {
+            state.requests = Object.keys(reqData).filter((k) => !DEMO_REQ_IDS.has(k)).map((k) => ({ ...reqData[k], id: k }));
+          }
+          safeWrite(STORAGE_KEYS.REQUESTS, state.requests);
+
+          if (isDeveloperEmail(state.user ? state.user.email : '')) {
+            try {
+              const repData = await rtdbRequest('reported_items', 'GET');
+              if (repData && typeof repData === 'object') {
+                state.reports = Object.keys(repData).map((k) => ({ ...repData[k], id: k }));
+              } else {
+                state.reports = [];
+              }
+              safeWrite(STORAGE_KEYS.REPORTS, state.reports);
+            } catch (repErr) {}
+          }
+
+          setSyncPill('Synced Live', 'ok');
+          if (!silent) showToast('Synced with eduvault-db09e database.');
+          // One-Tap App Install Prompt (Android Chrome + iOS Safari fallback)
+      let deferredInstallPrompt = null;
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+      function showInstallButtons(show) {
+        ['btn-install-auth', 'btn-install-app'].forEach((id) => {
+          const btn = document.getElementById(id);
+          if (!btn) return;
+          if (show && !isStandalone) btn.classList.remove('hidden');
+          else btn.classList.add('hidden');
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        showInstallButtons(true);
+        const nowBtn = document.getElementById('btn-qr-install-now');
+        if (nowBtn) nowBtn.textContent = 'Install Now';
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        showInstallButtons(false);
+        showToast('EduVault app installed!');
+      });
+
+      if (isIos && !isStandalone) {
+        showInstallButtons(true);
+      }
+
+      async function handleInstallClick() {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          const { outcome } = await deferredInstallPrompt.userChoice;
+          if (outcome === 'accepted') {
+            deferredInstallPrompt = null;
+            showInstallButtons(false);
+          }
+        } else if (isIos) {
+          showToast('In Safari, tap the Share button below, then "Add to Home Screen".');
+        } else {
+          showToast('Open the browser menu (⋮) and tap "Add to Home screen" > "Install".');
+        }
+      }
+
+      document.getElementById('btn-install-auth').addEventListener('click', handleInstallClick);
+      document.getElementById('btn-install-app').addEventListener('click', handleInstallClick);
+
+      const qrModal = document.getElementById('qr-install-modal');
+      const wantsInstall = new URLSearchParams(window.location.search).get('install') === '1';
+      if (wantsInstall && !isStandalone && qrModal) {
+        if (isIos) {
+          document.getElementById('qr-install-desc').textContent = 'Tap the Share button at the bottom of Safari, then choose "Add to Home Screen".';
+        }
+        qrModal.classList.remove('hidden');
+      }
+      document.getElementById('btn-qr-install-now').addEventListener('click', async () => {
+        if (deferredInstallPrompt) {
+          await handleInstallClick();
+          qrModal.classList.add('hidden');
+        } else if (isIos) {
+          document.getElementById('qr-install-desc').textContent = 'Tap the Share button at the bottom of Safari, then tap "Add to Home Screen".';
+        } else {
+          document.getElementById('qr-install-desc').textContent = 'If you already installed EduVault, open it from your home screen. Otherwise tap the 3 dots (⋮) at the top-right > Open in Chrome > Add to Home screen > Install.';
+        }
+      });
+      document.getElementById('btn-qr-install-later').addEventListener('click', () => {
+        qrModal.classList.add('hidden');
+      });
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+      const urlTab = new URLSearchParams(window.location.search).get('tab');
+      if (urlTab && ['vault', 'request', 'upload', 'saved'].includes(urlTab)) {
+        state.activeTab = urlTab;
+      }
+      renderAll();
+        } catch (err) {
+          const reason = err && err.message ? err.message : 'Network error';
+          setSyncPill(`Offline (${reason})`, 'warn');
+          if (!silent) showToast(`Sync failed (${reason}). Check RTDB rules or sign out & back in.`, 'warn');
+        }
+      }
+
+      function showToast(msg, variant) {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        const colors = variant === 'error'
+          ? 'bg-rose-600 text-white'
+          : variant === 'warn'
+          ? 'bg-amber-500 text-white'
+          : 'bg-slate-900 text-white';
+        el.className = `${colors} px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold pointer-events-auto animate-fade-in`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 3400);
+      }
+
+      async function completeFirebaseLogin(fbUser) {
+        if (!fbUser) return;
+        try {
+          state.user = {
+            name: fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'Student'),
+            email: fbUser.email || '',
+            uid: fbUser.uid
+          };
+          state.devVisible = isDeveloperEmail(state.user.email);
+          safeWrite(STORAGE_KEYS.USER, state.user);
+          renderAll();
+          await syncFromRtdb(true);
+        } catch (err) {
+          showToast('Login setup error: ' + (err && err.message ? err.message : 'Unknown error'), 'error');
+        }
+      }
+
+      // Firebase Auth Listener + Persistence
+      if (fbAuth) {
+        fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+
+        fbAuth.getRedirectResult().then((res) => {
+          if (res && res.user) completeFirebaseLogin(res.user);
+        }).catch((err) => {
+          if (err && err.message) showToast('Google Sign-In redirect error: ' + err.message, 'error');
+        });
+
+        let authInitialized = false;
+        fbAuth.onAuthStateChanged((fbUser) => {
+          authInitialized = true;
+          if (fbUser) {
+            completeFirebaseLogin(fbUser);
+          } else if (state.user) {
+            state.user = null;
+            state.devVisible = false;
+            safeWrite(STORAGE_KEYS.USER, null);
+            renderAll();
+            showToast('Session expired — please sign in again to sync live.', 'warn');
+          }
+        });
+      }
+
+      setInterval(() => {
+        if (state.user && document.visibilityState === 'visible') {
+          syncFromRtdb(true);
+        }
+      }, 15000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (state.user && document.visibilityState === 'visible') {
+          syncFromRtdb(true);
+        }
+      });
+
+      async function handleGisCredential(response) {
+        if (!fbAuth || !response || !response.credential) return;
+        try {
+          const cred = firebase.auth.GoogleAuthProvider.credential(response.credential);
+          const res = await fbAuth.signInWithCredential(cred);
+          showToast('Signed in with Google!');
+          if (res && res.user) await completeFirebaseLogin(res.user);
+        } catch (err) {
+          showToast('Google Sign-In error: ' + (err && err.message ? err.message : 'Check Firebase Google Auth'), 'error');
+        }
+      }
+
+      function initGoogleIdentityServices(retries) {
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+          try {
+            window.google.accounts.id.initialize({
+              client_id: GOOGLE_WEB_CLIENT_ID,
+              callback: handleGisCredential,
+              auto_select: false
+            });
+            const container = document.getElementById('gis-signin-container');
+            if (container) {
+              container.innerHTML = '';
+              window.google.accounts.id.renderButton(container, {
+                theme: 'outline',
+                size: 'large',
+                shape: 'pill',
+                text: 'continue_with',
+                width: 320
+              });
+            }
+          } catch (e) {}
+        } else if ((retries || 0) < 20) {
+          setTimeout(() => initGoogleIdentityServices((retries || 0) + 1), 250);
+        }
+      }
+      initGoogleIdentityServices(0);
+
+      document.getElementById('btn-google-signin').addEventListener('click', async () => {
+        if (!fbAuth) {
+          showToast('Add your Firebase apiKey & appId in index.html to enable Google Sign-In.', 'error');
+          return;
+        }
+        try {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          const res = await fbAuth.signInWithPopup(provider);
+          showToast('Signed in with Google!');
+          if (res && res.user) await completeFirebaseLogin(res.user);
+        } catch (err) {
+          if (err && err.code === 'auth/popup-blocked') {
+            showToast('Pop-up blocked! Please allow pop-ups for this site in Chrome settings, then tap Continue with Google Account again.', 'error');
+          } else if (err && err.code === 'auth/popup-closed-by-user') {
+            showToast('Sign-in pop-up closed before completing.', 'warn');
+          } else {
+            showToast('Google Sign-In error: ' + (err && err.message ? err.message : 'Check Authorized Domains in Firebase'), 'error');
+          }
+        }
+      });
+
+      document.getElementById('email-login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-password').value;
+        if (!fbAuth) {
+          showToast('Add your Firebase apiKey & appId in index.html to verify accounts.', 'error');
+          return;
+        }
+        try {
+          const cred = await fbAuth.signInWithEmailAndPassword(email, password);
+          showToast(cred.user.emailVerified ? 'Signed in!' : 'Signed in! Please verify your email from your inbox.', cred.user.emailVerified ? 'ok' : 'warn');
+          if (cred && cred.user) await completeFirebaseLogin(cred.user);
+        } catch (err) {
+          showToast(err.message || 'Sign-in failed.', 'error');
+        }
+      });
+
+      document.getElementById('btn-email-signup').addEventListener('click', async () => {
+        const email = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-password').value;
+        if (!email || password.length < 6) {
+          showToast('Enter a valid email and at least 6 characters for password.', 'warn');
+          return;
+        }
+        if (!fbAuth) {
+          showToast('Add your Firebase apiKey & appId in index.html to create accounts.', 'error');
+          return;
+        }
+        try {
+          const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+          await cred.user.sendEmailVerification();
+          showToast('Account created! Verification email sent to ' + email);
+          if (cred && cred.user) await completeFirebaseLogin(cred.user);
+        } catch (err) {
+          showToast(err.message || 'Account creation failed.', 'error');
+        }
+      });
+
+      document.getElementById('btn-logout').addEventListener('click', async () => {
+        if (fbAuth) {
+          try { await fbAuth.signOut(); } catch (err) {}
+        }
+        state.user = null;
+        state.devUnlocked = false;
+        state.devVisible = false;
+        safeWrite(STORAGE_KEYS.USER, null);
+        renderAll();
+      });
+
+      document.getElementById('btn-sync-db').addEventListener('click', () => syncFromRtdb(false));
+
+      // Tab Switching
+      function setActiveTab(tab) {
+        state.activeTab = tab;
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+        const target = document.getElementById(`tab-${tab}`);
+        if (target) target.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          const active = btn.dataset.tab === tab;
+          btn.className = active
+            ? 'nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-sm transition'
+            : 'nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+        });
+
+        document.querySelectorAll('.mobile-tab').forEach((btn) => {
+          const active = btn.dataset.tab === tab;
+          btn.className = active
+            ? 'mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold text-indigo-600'
+            : 'mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500';
+        });
+      }
+
+      document.querySelectorAll('[data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+      });
+
+      document.getElementById('btn-quick-request').addEventListener('click', () => {
+        setActiveTab('request');
+      });
+
+      // Filters
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        state.search = e.target.value.toLowerCase();
+        renderVault();
+      });
+      document.getElementById('dept-filter').addEventListener('change', (e) => {
+        state.dept = e.target.value;
+        renderVault();
+      });
+      document.querySelectorAll('.type-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          state.type = chip.dataset.type;
+          renderTypeChips();
+          renderVault();
+        });
+      });
+
+      function renderTypeChips() {
+        document.querySelectorAll('.type-chip').forEach((chip) => {
+          const active = chip.dataset.type === state.type;
+          chip.className = active
+            ? 'type-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-indigo-600 text-white shadow-sm transition'
+            : 'type-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+        });
+      }
+
+      // Render Campus Requests Dashboard
+      function renderRequestsDashboard() {
+        const container = document.getElementById('requests-dashboard');
+        container.innerHTML = '';
+        if (state.requests.length === 0) {
+          container.innerHTML = '<p class="col-span-full text-xs text-slate-400">No active requests yet. Tap + Request to ask for notes.</p>';
+          return;
+        }
+        state.requests.forEach((req) => {
+          const isFulfilled = req.status === 'Fulfilled';
+          const card = document.createElement('div');
+          card.className = 'p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-2.5';
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold">${escapeHtml(req.code)} &bull; ${escapeHtml(req.dept)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isFulfilled ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${escapeHtml(req.status || 'Open')}</span>
+              </div>
+              <p class="text-xs font-bold text-slate-900">${escapeHtml(req.title)}</p>
+              ${req.details ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(req.details)}</p>` : ''}
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+              <span class="text-[10px] text-slate-400">By ${escapeHtml(req.requestedBy)}</span>
+              ${isFulfilled
+                ? '<span class="text-[11px] font-semibold text-emerald-700">Uploaded ✓</span>'
+                : `<button data-fulfill="${req.id}" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold transition">Upload &amp; Fulfill</button>`}
+            </div>
+          `;
+          const btn = card.querySelector('[data-fulfill]');
+          if (btn) {
+            btn.addEventListener('click', () => startFulfillRequest(req));
+          }
+          container.appendChild(card);
+        });
+      }
+
+      function startFulfillRequest(req) {
+        document.getElementById('fulfill-request-id').value = req.id;
+        document.getElementById('fulfilling-title').textContent = `${req.code} — ${req.title}`;
+        document.getElementById('fulfilling-banner').classList.remove('hidden');
+        document.getElementById('sub-title').value = req.title;
+        document.getElementById('sub-code').value = req.code;
+        document.getElementById('sub-dept').value = req.dept;
+        document.getElementById('sub-sem').value = req.sem;
+        document.getElementById('sub-type').value = req.type;
+        setActiveTab('upload');
+      }
+
+      document.getElementById('btn-clear-fulfill').addEventListener('click', () => {
+        document.getElementById('fulfill-request-id').value = '';
+        document.getElementById('fulfilling-banner').classList.add('hidden');
+      });
+
+      // Post New Request
+      document.getElementById('request-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const reqId = 'req-' + Date.now();
+        const reqItem = {
+          id: reqId,
+          title: document.getElementById('req-title').value.trim(),
+          code: document.getElementById('req-code').value.trim().toUpperCase(),
+          dept: document.getElementById('req-dept').value,
+          sem: document.getElementById('req-sem').value,
+          type: document.getElementById('req-type').value,
+          details: document.getElementById('req-details').value.trim(),
+          requestedBy: state.user ? state.user.name : 'Student',
+          createdAt: new Date().toISOString().slice(0, 10),
+          status: 'Open'
+        };
+        try {
+          await rtdbRequest(`resource_requests/${reqId}`, 'PUT', reqItem);
+          showToast('Request posted to the main campus dashboard!');
+        } catch (err) {
+          showToast('Request saved locally (offline cache).', 'warn');
+        }
+        state.requests.unshift(reqItem);
+        safeWrite(STORAGE_KEYS.REQUESTS, state.requests);
+        e.target.reset();
+        setActiveTab('vault');
+        renderAll();
+      });
+
+      // Render Vault Cards (with Report button)
+      function createNoteCard(item) {
+        const isSaved = state.savedIds.includes(item.id);
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3';
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">${escapeHtml(item.code)}</span>
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">${escapeHtml(item.dept)} &bull; ${escapeHtml(item.sem)}</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold">${escapeHtml(item.type)}</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button data-report="${item.id}" type="button" class="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition" title="Report abnormal or sensitive content">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
+                  </svg>
+                </button>
+                <button data-bookmark="${item.id}" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 transition" title="Save to Phone">
+                  <svg class="w-4 h-4 ${isSaved ? 'text-indigo-600 fill-indigo-600' : 'text-slate-400'}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 leading-snug">${escapeHtml(item.title)}</h3>
+            <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(item.content)}</p>
+          </div>
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400">By ${escapeHtml(item.author)} &bull; ${escapeHtml(item.updatedAt)}</span>
+            <button data-open="${item.id}" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition">
+              Open Output
+            </button>
+          </div>
+        `;
+
+        card.querySelector('[data-report]').addEventListener('click', () => openReportModal(item));
+        card.querySelector('[data-bookmark]').addEventListener('click', () => toggleSave(item.id));
+        card.querySelector('[data-open]').addEventListener('click', () => openViewer(item.id));
+        return card;
+      }
+
+      function renderVault() {
+        const grid = document.getElementById('vault-grid');
+        grid.innerHTML = '';
+        const filtered = state.vault.filter((item) => {
+          const matchesSearch = !state.search ||
+            item.title.toLowerCase().includes(state.search) ||
+            item.code.toLowerCase().includes(state.search) ||
+            item.content.toLowerCase().includes(state.search);
+          const matchesDept = state.dept === 'ALL' || item.dept === state.dept;
+          const matchesType = state.type === 'ALL' || item.type === state.type;
+          return matchesSearch && matchesDept && matchesType;
+        });
+
+        if (filtered.length === 0) {
+          grid.innerHTML = '<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-slate-200 text-sm text-slate-500">No matching campus documents found.</div>';
+          return;
+        }
+        filtered.forEach((item) => grid.appendChild(createNoteCard(item)));
+      }
+
+      function toggleSave(id) {
+        if (state.savedIds.includes(id)) {
+          state.savedIds = state.savedIds.filter((x) => x !== id);
+          showToast('Removed from device bookmarks.');
+        } else {
+          state.savedIds.push(id);
+          showToast('Saved permanently to your phone storage.');
+        }
+        safeWrite(STORAGE_KEYS.SAVED, state.savedIds);
+        renderStats();
+        renderVault();
+        renderSaved();
+      }
+
+      function openViewer(id) {
+        const item = state.vault.find((x) => x.id === id);
+        if (!item) return;
+        state.activeViewerId = id;
+        document.getElementById('modal-code').textContent = `${item.code} • ${item.dept}`;
+        document.getElementById('modal-type').textContent = item.type;
+        document.getElementById('modal-title').textContent = item.title;
+        document.getElementById('modal-meta').textContent = `By ${item.author} • Updated ${item.updatedAt} • ${item.sem}`;
+        document.getElementById('modal-content').textContent = item.content;
+
+        const attachBox = document.getElementById('modal-attachment-box');
+        if (item.fileName) {
+          attachBox.classList.remove('hidden');
+          document.getElementById('modal-attachment-name').textContent = item.fileName;
+        } else {
+          attachBox.classList.add('hidden');
+        }
+
+        const isSaved = state.savedIds.includes(id);
+        document.getElementById('btn-modal-offline').textContent = isSaved ? 'Saved on Phone ✓' : 'Save to Phone';
+        document.getElementById('viewer-modal').classList.remove('hidden');
+      }
+
+      document.getElementById('btn-close-viewer').addEventListener('click', () => {
+        document.getElementById('viewer-modal').classList.add('hidden');
+      });
+
+      document.getElementById('btn-modal-report').addEventListener('click', () => {
+        const item = state.vault.find((x) => x.id === state.activeViewerId);
+        if (item) {
+          document.getElementById('viewer-modal').classList.add('hidden');
+          openReportModal(item);
+        }
+      });
+
+      document.getElementById('btn-modal-offline').addEventListener('click', () => {
+        if (!state.activeViewerId) return;
+        toggleSave(state.activeViewerId);
+        const isSaved = state.savedIds.includes(state.activeViewerId);
+        document.getElementById('btn-modal-offline').textContent = isSaved ? 'Saved on Phone ✓' : 'Save to Phone';
+      });
+
+      document.getElementById('btn-modal-copy').addEventListener('click', () => {
+        const text = document.getElementById('modal-content').textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('Notes copied to clipboard.')).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Notes copied to clipboard.');
+        } catch (err) {
+          showToast('Unable to copy automatically.', 'error');
+        }
+        ta.remove();
+      }
+
+      document.getElementById('btn-download-attachment').addEventListener('click', () => {
+        const item = state.vault.find((x) => x.id === state.activeViewerId);
+        if (!item) return;
+        const blob = item.fileDataUrl
+          ? dataUrlToBlob(item.fileDataUrl)
+          : new Blob([`${item.title}\nSubject: ${item.code}\n\n${item.content}`], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = item.fileName || `${item.code}_notes.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Downloading file to your device...');
+      });
+
+      function dataUrlToBlob(dataUrl) {
+        const parts = dataUrl.split(',');
+        const mime = parts[0].match(/:(.*?);/)[1];
+        const bstr = atob(parts[1]);
+        let n = bstr.length;
+        const u8 = new Uint8Array(n);
+        while (n--) u8[n] = bstr.charCodeAt(n);
+        return new Blob([u8], { type: mime });
+      }
+
+      // Report Content Flow
+      function openReportModal(item) {
+        document.getElementById('report-item-id').value = item.id;
+        document.getElementById('report-target-title').textContent = `Reporting: ${item.code} — ${item.title}`;
+        document.getElementById('report-notes').value = '';
+        document.getElementById('report-modal').classList.remove('hidden');
+      }
+
+      document.getElementById('btn-close-report').addEventListener('click', () => {
+        document.getElementById('report-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-cancel-report').addEventListener('click', () => {
+        document.getElementById('report-modal').classList.add('hidden');
+      });
+
+      document.getElementById('report-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const itemId = document.getElementById('report-item-id').value;
+        const item = state.vault.find((x) => x.id === itemId);
+        const repId = 'rep-' + Date.now();
+        const report = {
+          id: repId,
+          itemId,
+          itemTitle: item ? item.title : 'Unknown',
+          itemCode: item ? item.code : '',
+          reason: document.getElementById('report-reason').value,
+          notes: document.getElementById('report-notes').value.trim(),
+          reportedBy: state.user ? state.user.email : 'Student',
+          createdAt: new Date().toISOString().slice(0, 10)
+        };
+        try {
+          await rtdbRequest(`reported_items/${repId}`, 'PUT', report);
+          showToast('Report sent to developer for verification.');
+        } catch (err) {
+          showToast('Report saved locally.', 'warn');
+        }
+        state.reports.unshift(report);
+        safeWrite(STORAGE_KEYS.REPORTS, state.reports);
+        document.getElementById('report-modal').classList.add('hidden');
+        renderDev();
+      });
+
+      // Direct Student Upload (No Developer Queue!)
+      let pendingFilePayload = null;
+      document.getElementById('sub-file').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) {
+          pendingFilePayload = null;
+          return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          showToast('File must be under 10 MB for database storage.', 'warn');
+          e.target.value = '';
+          pendingFilePayload = null;
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingFilePayload = { name: file.name, dataUrl: reader.result };
+          document.getElementById('sub-file-info').textContent = `Ready to attach: ${file.name}`;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('submit-note-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!pendingFilePayload) {
+          showToast('Please attach a file (under 10 MB) before publishing.', 'warn');
+          return;
+        }
+        const newId = 'nv-' + Date.now();
+        const summaryText = document.getElementById('sub-content').value.trim();
+        const item = {
+          id: newId,
+          title: document.getElementById('sub-title').value.trim(),
+          code: document.getElementById('sub-code').value.trim().toUpperCase(),
+          dept: document.getElementById('sub-dept').value,
+          sem: document.getElementById('sub-sem').value,
+          type: document.getElementById('sub-type').value,
+          content: summaryText || `Attached file: ${pendingFilePayload.name}`,
+          author: state.user ? state.user.name : 'Student',
+          updatedAt: new Date().toISOString().slice(0, 10),
+          fileName: pendingFilePayload.name,
+          fileDataUrl: pendingFilePayload.dataUrl
+        };
+
+        try {
+          await rtdbRequest(`vault_notes/${newId}`, 'PUT', item);
+          const reqId = document.getElementById('fulfill-request-id').value;
+          if (reqId) {
+            await rtdbRequest(`resource_requests/${reqId}`, 'PATCH', { status: 'Fulfilled' });
+            const reqIdx = state.requests.findIndex((r) => r.id === reqId);
+            if (reqIdx !== -1) state.requests[reqIdx].status = 'Fulfilled';
+            safeWrite(STORAGE_KEYS.REQUESTS, state.requests);
+          }
+          showToast('Published directly to campus dashboard!');
+        } catch (err) {
+          showToast('Saved locally (RTDB write blocked or offline).', 'warn');
+        }
+
+        state.vault.unshift(item);
+        safeWrite(STORAGE_KEYS.VAULT, state.vault);
+        e.target.reset();
+        document.getElementById('fulfill-request-id').value = '';
+        document.getElementById('fulfilling-banner').classList.add('hidden');
+        pendingFilePayload = null;
+        document.getElementById('sub-file-info').textContent = 'Supports PDF, DOCX, TXT, code files, or images (under 10 MB).';
+        setActiveTab('vault');
+        renderAll();
+      });
+
+      function renderSaved() {
+        const grid = document.getElementById('saved-grid');
+        grid.innerHTML = '';
+        const savedItems = state.vault.filter((x) => state.savedIds.includes(x.id));
+        const bytes = new Blob([JSON.stringify(state)]).size;
+        document.getElementById('storage-summary').textContent =
+          `${savedItems.length} saved items • ${(bytes / 1024).toFixed(1)} KB cached on your device`;
+
+        if (savedItems.length === 0) {
+          grid.innerHTML = '<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-slate-200 text-sm text-slate-500">Tap the bookmark icon on any note to save it to your phone.</div>';
+          return;
+        }
+        savedItems.forEach((item) => grid.appendChild(createNoteCard(item)));
+      }
+
+      document.getElementById('btn-export-backup').addEventListener('click', () => {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          savedIds: state.savedIds,
+          requests: state.requests,
+          vault: state.vault
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'note_vault_backup.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Device backup exported.');
+      });
+
+      document.getElementById('input-import-backup').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (Array.isArray(parsed.savedIds)) state.savedIds = parsed.savedIds;
+            if (Array.isArray(parsed.requests)) state.requests = parsed.requests;
+            if (Array.isArray(parsed.vault)) state.vault = parsed.vault;
+            safeWrite(STORAGE_KEYS.SAVED, state.savedIds);
+            safeWrite(STORAGE_KEYS.REQUESTS, state.requests);
+            safeWrite(STORAGE_KEYS.VAULT, state.vault);
+            renderAll();
+            showToast('Backup restored to device.');
+          } catch (err) {
+            showToast('Invalid backup file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Developer Moderation Console (Strictly restricted to DEVELOPER_EMAILS)
+      function renderDev() {
+        const desktopDevTab = document.getElementById('desktop-dev-tab');
+        const mobileDevTab = document.getElementById('mobile-dev-tab');
+        const mobileNav = document.getElementById('mobile-nav');
+        const isDev = isDeveloperEmail(state.user ? state.user.email : '');
+
+        if (isDev) {
+          desktopDevTab.style.display = '';
+          mobileDevTab.style.display = '';
+          desktopDevTab.classList.remove('hidden');
+          mobileDevTab.classList.remove('hidden');
+          mobileDevTab.classList.add('flex');
+          mobileNav.className = 'sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-5 h-16 px-1';
+        } else {
+          desktopDevTab.style.display = 'none';
+          mobileDevTab.style.display = 'none';
+          desktopDevTab.classList.add('hidden');
+          mobileDevTab.classList.add('hidden');
+          mobileDevTab.classList.remove('flex');
+          mobileNav.className = 'sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 h-16 px-1';
+          if (state.activeTab === 'dev') setActiveTab('vault');
+        }
+
+        const workspace = document.getElementById('dev-workspace');
+        if (!isDev) {
+          workspace.classList.add('hidden');
+          return;
+        }
+        workspace.classList.remove('hidden');
+
+        // Reported Content Queue
+        const repEl = document.getElementById('dev-reports-list');
+        repEl.innerHTML = '';
+        if (state.reports.length === 0) {
+          repEl.innerHTML = '<p class="text-xs text-slate-400">No reported content right now.</p>';
+        } else {
+          state.reports.forEach((rep) => {
+            const row = document.createElement('div');
+            row.className = 'p-3.5 rounded-xl border border-rose-200 bg-rose-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+            row.innerHTML = `
+              <div>
+                <p class="text-xs font-bold text-slate-900">${escapeHtml(rep.itemCode)} &mdash; ${escapeHtml(rep.itemTitle)}</p>
+                <p class="text-[11px] text-rose-700 font-semibold mt-0.5">Reason: ${escapeHtml(rep.reason)}</p>
+                ${rep.notes ? `<p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(rep.notes)}</p>` : ''}
+                <p class="text-[10px] text-slate-400 mt-0.5">Reported by ${escapeHtml(rep.reportedBy)} &bull; ${escapeHtml(rep.createdAt)}</p>
+              </div>
+              <div class="flex gap-2 shrink-0">
+                <button data-remove-item="${rep.id}" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">Remove Item</button>
+                <button data-dismiss-rep="${rep.id}" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100">Dismiss</button>
+              </div>
+            `;
+            row.querySelector('[data-remove-item]').addEventListener('click', async () => {
+              try {
+                await rtdbRequest(`vault_notes/${rep.itemId}`, 'DELETE');
+                await rtdbRequest(`reported_items/${rep.id}`, 'DELETE');
+              } catch (err) {}
+              state.vault = state.vault.filter((x) => x.id !== rep.itemId);
+              state.reports = state.reports.filter((x) => x.id !== rep.id);
+              safeWrite(STORAGE_KEYS.VAULT, state.vault);
+              safeWrite(STORAGE_KEYS.REPORTS, state.reports);
+              showToast('Reported content removed from vault.');
+              renderAll();
+            });
+            row.querySelector('[data-dismiss-rep]').addEventListener('click', async () => {
+              try {
+                await rtdbRequest(`reported_items/${rep.id}`, 'DELETE');
+              } catch (err) {}
+              state.reports = state.reports.filter((x) => x.id !== rep.id);
+              safeWrite(STORAGE_KEYS.REPORTS, state.reports);
+              showToast('Report dismissed.');
+              renderAll();
+            });
+            repEl.appendChild(row);
+          });
+        }
+
+        const pubEl = document.getElementById('dev-published-list');
+        pubEl.innerHTML = '';
+        state.vault.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(item.code)} &mdash; ${escapeHtml(item.title)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(item.dept)} &bull; ${escapeHtml(item.type)}</p>
+            </div>
+            <div class="flex gap-2 shrink-0">
+              <button data-edit="${item.id}" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Edit</button>
+              <button data-delete="${item.id}" type="button" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100">Delete</button>
+            </div>
+          `;
+          row.querySelector('[data-edit]').addEventListener('click', () => openDevEdit(item));
+          row.querySelector('[data-delete]').addEventListener('click', async () => {
+            try {
+              await rtdbRequest(`vault_notes/${item.id}`, 'DELETE');
+            } catch (err) {
+              showToast('Deleted locally (check RTDB permissions).', 'warn');
+            }
+            state.vault = state.vault.filter((x) => x.id !== item.id);
+            state.savedIds = state.savedIds.filter((x) => x !== item.id);
+            safeWrite(STORAGE_KEYS.VAULT, state.vault);
+            safeWrite(STORAGE_KEYS.SAVED, state.savedIds);
+            showToast('Record deleted by developer.');
+            renderAll();
+          });
+          pubEl.appendChild(row);
+        });
+      }
+
+      function openDevEdit(item) {
+        document.getElementById('edit-id').value = item.id;
+        document.getElementById('edit-title').value = item.title;
+        document.getElementById('edit-code').value = item.code;
+        document.getElementById('edit-type').value = item.type;
+        document.getElementById('edit-content').value = item.content;
+        document.getElementById('dev-edit-modal').classList.remove('hidden');
+      }
+
+      document.getElementById('btn-close-dev-edit').addEventListener('click', () => {
+        document.getElementById('dev-edit-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-cancel-dev-edit').addEventListener('click', () => {
+        document.getElementById('dev-edit-modal').classList.add('hidden');
+      });
+
+      document.getElementById('dev-edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('edit-id').value;
+        const idx = state.vault.findIndex((x) => x.id === id);
+        if (idx !== -1) {
+          const updated = {
+            ...state.vault[idx],
+            title: document.getElementById('edit-title').value.trim(),
+            code: document.getElementById('edit-code').value.trim().toUpperCase(),
+            type: document.getElementById('edit-type').value,
+            content: document.getElementById('edit-content').value.trim(),
+            updatedAt: new Date().toISOString().slice(0, 10)
+          };
+          try {
+            await rtdbRequest(`vault_notes/${id}`, 'PATCH', updated);
+          } catch (err) {
+            showToast('Saved locally (check RTDB permissions).', 'warn');
+          }
+          state.vault[idx] = updated;
+          safeWrite(STORAGE_KEYS.VAULT, state.vault);
+          showToast('Developer edit saved.');
+        }
+        document.getElementById('dev-edit-modal').classList.add('hidden');
+        renderAll();
+      });
+
+      function renderStats() {
+        const openReqs = state.requests.filter((r) => r.status !== 'Fulfilled').length;
+        document.getElementById('stat-requests').textContent = openReqs;
+        document.getElementById('stat-published').textContent = state.vault.length;
+        document.getElementById('stat-offline').textContent = state.savedIds.length;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderAll() {
+        const authScreen = document.getElementById('auth-screen');
+        const appShell = document.getElementById('app-shell');
+        if (!state.user) {
+          authScreen.classList.remove('hidden');
+          appShell.classList.add('hidden');
+          return;
+        }
+        authScreen.classList.add('hidden');
+        appShell.classList.remove('hidden');
+        document.getElementById('header-user-badge').textContent =
+          `Verified: ${state.user.email}`;
+        setActiveTab(state.activeTab);
+        renderTypeChips();
+        renderStats();
+        renderRequestsDashboard();
+        renderVault();
+        renderSaved();
+        renderDev();
+      }
+
+      renderAll();
+      if (state.user && !fbAuth) {
+        syncFromRtdb(true);
+      }
+    })();
+  </script>
+</body>
+</html>
